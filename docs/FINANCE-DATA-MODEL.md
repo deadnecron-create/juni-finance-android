@@ -34,35 +34,33 @@ Only Workspace Owner may delete the Workspace. Admin cannot delete it solely by 
 
 An active Workspace must have at least one Admin.
 
-## System Security Groups
+## System Security Groups: PSG and SSG
 
-### security_groups
-- id UUID PK — immutable identity analogous to AD objectGUID
-- workspace_id UUID FK nullable
-- wallet_id UUID FK nullable
-- subject_user_id UUID FK nullable
-- group_type — workspace_role or wallet_permission
-- role_key / permission_key
-- generated_name — mutable attribute
-- is_system, status, timestamps
+Security Groups have two distinct, non-mixing domains:
 
-Workspace role group names follow login_workspace_role; one active role group per user/Workspace. Wallet permission group names follow login_wallet_permission and are generated per wallet for balance, operations, analytics and create. The UI “full management” checkbox is computed AND of all four, not stored. Groups are application-managed; no user editing or nested/user-defined groups in current scope. Preserve UUID on rename.
+- **PSG (Personal Security Groups):** personal wallet permissions controlled by the Wallet Owner and the direct User Sharing path. Independent of Workspace membership/role. Four stored permissions: balance, operations, analytics, create. “Full management” is their computed AND, not a fifth permission.
+- **SSG (Shared Security Groups):** Workspace role groups and Workspace-scoped shared capabilities. Workspace Sharing access to a PSWT requires active membership, SSG/Workspace role capability and permissions delegated to that Workspace. SWT authorization is within its owning Workspace through SSG/role capabilities.
+
+PSG and SSG do not mix or mutate one another. If both paths apply to the same user and wallet, evaluate each independently and union the valid permissions (OR). A role from one Workspace never applies to another Workspace grant.
+
+Group UUID is immutable; generated names are mutable; all references use UUID. Groups are system-managed. Exact physical table layout and membership cardinality remain to be finalized.
 
 ## Wallets and ownership
 
 ### wallets
 - id UUID PK
-- owner_workspace_id UUID FK workspaces — owning/origin Workspace, not a recipient Workspace
-- owner_user_id UUID FK users — Wallet Owner/accountable user
+- owner_workspace_id UUID FK workspaces — current owning Workspace context; updated on personal Wallet Owner transfer to the new owner's personal/owning Workspace
+- owner_user_id UUID FK users nullable — individual Wallet Owner for personal wallets (PWT/PSWT); not applicable to SWT
+- ownership class/discriminator — exact representation remains a design decision
 - name, currency_id UUID FK currencies
 - opening_balance NUMERIC(20,4), current_balance NUMERIC(20,4)
 - status, deletion metadata, created_at, created_by, updated_at
 
-A wallet has one owner; sharing does not transfer ownership. Keep owning Workspace context, Wallet Owner and recipient Workspaces distinct. Exact constraints and reassignment semantics for transfers must be resolved before migrations.
+Personal wallets (PWT/PSWT) have exactly one individual Wallet Owner. SWT is owned by a Workspace and must not be forced to have an individual Wallet Owner. The exact ownership discriminator and cross-column constraints remain unresolved. Keep owning Workspace context, individual Wallet Owner and recipient Workspaces distinct.
 
 Wallet creation writes an opening-balance ledger entry. Before ordinary activity, a dedicated audited correction may update it atomically. After first ordinary transaction, use adjustment transactions only. Ledger and cached balance update atomically under row locking/serialization; reconciliation detects drift without rewriting history.
 
-The existing 24-hour pending-deletion flow applies to ordinary wallet deletion where permitted. Account deletion and Workspace deletion are separate lifecycle workflows and must not be implemented as a generic soft-delete.
+The existing 24-hour pending-deletion flow applies to ordinary wallet deletion where permitted. Workspace deletion applies class rules: PWT is not deleted by a non-owning Workspace deletion; PSWT survives and only the grant to the deleted Workspace is revoked; SWT is deleted with its owning Workspace, including its wallet-bound transaction history, because it cannot be transferred to another Workspace. Account deletion and Workspace deletion are separate lifecycle workflows and must not be implemented as a generic soft-delete.
 
 ## Wallet Sharing
 
@@ -101,4 +99,4 @@ Transaction correction semantics (immutable reversal entries versus versioned ed
 - Server validates grants/membership; client Workspace IDs are not authorization.
 
 ## Migration blockers
-Resolve exact owner_workspace_id/owner_user_id transfer semantics, transaction correction model, deterministic Admin/Editor fallback ordering, Workspace-deletion financial-history policy, actor tombstone retention, permission catalogue, auth/session contract, sync cursor retention and exact RLS predicates before production migrations.
+Resolve exact PWT/PSWT/SWT ownership discriminator and relational constraints, the new owner's personal Workspace identification during personal-wallet transfer, PSG/SSG table layout and membership cardinality, transaction correction model, deterministic Admin/Editor fallback ordering, actor tombstone retention, permission catalogue, auth/session contract, sync cursor retention and exact RLS predicates before production migrations.

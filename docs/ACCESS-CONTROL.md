@@ -16,12 +16,12 @@ Exactly one mutually exclusive role per active member. Admin is not Workspace Ow
 
 An active Workspace must have at least one Admin. If the only Admin tries to leave or relinquish the role, offer appointment of another Admin, then Workspace deletion. If deletion is declined, cancel the change and retain the current Admin.
 
-## 3. System Security Groups
-Application-managed groups cannot be manually edited.
-- Workspace role groups: name pattern login_workspace_role; exactly one active role group per user/Workspace.
-- Wallet permission groups: name pattern login_wallet_permission; four stored permissions: balance, operations, analytics, create.
-- “Full management” is computed AND of the four base permissions, not a stored permission.
-- Group UUID is immutable, analogous to AD objectGUID; generated name is mutable. All references use UUID.
+## 3. System Security Groups: PSG and SSG
+Security Groups are split into two non-mixing domains:
+- **PSG (Personal Security Groups):** personal wallet permissions controlled by the Wallet Owner and the direct User Sharing path; independent of Workspace membership/role. Four stored permissions are balance, operations, analytics and create; “full management” is their computed AND.
+- **SSG (Shared Security Groups):** Workspace role groups and Workspace-scoped shared capabilities. Workspace access to a PSWT requires active membership, SSG/Workspace role capability and permissions delegated to that Workspace. SWT is governed within its owning Workspace through SSG/role capabilities.
+
+PSG and SSG do not mix or mutate one another. When both paths apply, evaluate them independently and combine valid permissions by union (OR). Never apply a role from one Workspace to another Workspace grant. Group UUID is immutable; generated name is mutable; all references use UUID. Groups are application-managed.
 
 ## 4. Wallet access paths
 
@@ -77,7 +77,7 @@ Account deletion:
 - Workspace Owner deletion invokes Workspace ownership transfer: selected member becomes Owner and Admin; fallback is Admin, then Editor; Readers are not automatic fallback; if only Readers remain, offer selection and otherwise delete the Workspace;
 - retain a technical actor UUID/tombstone for historical transactions and audit, without active login or personal profile.
 
-Workspace deletion is Owner-only. It deletes Workspace-owned wallets and revokes grants targeting that Workspace; personally owned wallets are not deleted.
+Workspace deletion is Owner-only and applies wallet classes: PWT is not deleted by deletion of a non-owning Workspace; PSWT survives and only grants targeting the deleted Workspace are revoked; SWT is deleted with its owning Workspace, including its wallet-bound history, because it cannot be transferred to another Workspace.
 
 ## 9. Superuser
 

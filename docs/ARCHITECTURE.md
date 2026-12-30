@@ -42,47 +42,36 @@ An active Workspace must have at least one Admin. If the only Admin tries to lea
 2. If declined, offer Workspace deletion.
 3. If deletion is declined, the current Admin remains Admin and the operation is cancelled.
 
-## 3. Security Groups
+## 3. Security Groups: PSG and SSG
 
-There are two independent families of system-managed Security Groups. Both are created and maintained by the application; users cannot manually edit or rename them. User-defined groups are outside the current agreed scope.
+Security Groups are split into two distinct, non-mixing domains.
 
-### Workspace role groups
+### PSG — Personal Security Groups
+PSG represents personal wallet permissions controlled by the Wallet Owner and the direct User Sharing path. PSG membership is independent of Workspace membership and Workspace role. The four stored personal permissions are balance, operations, analytics and create; “full management” is their derived AND, not a fifth stored permission.
 
-Generated for a user in a Workspace. Naming convention: login_workspace_role.
+### SSG — Shared Security Groups
+SSG represents Workspace role groups and Workspace-scoped shared capabilities. Access to a PSWT through a Workspace requires active membership, the member's SSG/Workspace role capabilities, and the permissions delegated to that target Workspace. SWT is governed within its owning Workspace through SSG/role capabilities.
 
-Examples: valer_family_reader, valer_family_editor, valer_family_admin.
+PSG and SSG are separate, non-mixing domains. When a user has valid access paths through both, evaluate each independently and combine the results by union (OR). Neither group family absorbs or rewrites the other; an SSG role from one Workspace never applies to another Workspace grant.
 
-Exactly one role group is active for a user in a Workspace. Changing role removes the old membership and assigns the new one.
+Group UUID is immutable, generated names are mutable attributes, and all references use UUID. Groups are application-managed. Exact physical table layout and membership cardinality remain implementation details.
 
-### Wallet permission groups
+## 4. Wallet ownership and classes
 
-Generated automatically for each wallet. Naming convention: login_wallet_permission.
+A wallet is an independent financial resource. The owning Workspace context and the individual Wallet Owner are distinct ownership dimensions and do not apply identically to every wallet class:
+- PWT/PSWT are personally owned and have one individual Wallet Owner plus a personal/owning Workspace context.
+- SWT is owned by a Workspace, not by an individual Wallet Owner.
 
-Base permissions:
-- balance
-- operations
-- analytics
-- create
+Workspace Admin is not automatically Wallet Owner. Wallet Owner controls delegation of personal wallets.
 
-The “full management” UI checkbox is an aggregate of all four base permissions; it is not a fifth stored permission.
+When ownership of a personal wallet (PWT/PSWT) is transferred, its individual owner and owning Workspace context move together: owner_user_id and owner_workspace_id are updated in the same atomic audited transfer. The previous ownership context is retained in the transfer event, not as the wallet's current owner context. This personal-wallet transfer rule does not imply an individual owner for SWT.
 
-### Stable identity
+### Wallet classes
+- **PWT (Personal Wallet):** personally owned and not delegated to a Workspace.
+- **PSWT (Personal Shared Wallet):** personally owned and delegated to one or more Workspaces. Sharing never changes ownership.
+- **SWT (Shared Wallet):** owned by a Workspace, not by an individual user.
 
-A Security Group UUID is its immutable identity, analogous to Active Directory objectGUID. The generated group name is mutable and may be updated after wallet ownership transfer. Never use the generated name/login as a foreign key.
-
-## 4. Wallet ownership
-
-A wallet is an independent financial resource. It has one owner and one owning Workspace context; sharing it does not transfer ownership.
-
-Keep distinct:
-- the Workspace in which the wallet is owned/managed;
-- the user who is the Wallet Owner;
-- the Wallet's sharing grants;
-- the Workspace Owner (owner of the Workspace object).
-
-A Workspace Admin is not automatically a Wallet Owner. A Wallet Owner controls delegation of their wallet.
-
-A wallet may be personally owned and shared, or owned in a Workspace context. The exact relational representation must preserve both ownership dimensions without treating a recipient Workspace as the owning Workspace.
+Direct User Sharing is an independent access path and does not, by itself, turn a PWT into a PSWT.
 
 ## 5. Wallet Sharing
 
@@ -144,23 +133,26 @@ Do not replace these rules with independent toggles or generic implication logic
 
 ### Deleting a Workspace
 
-Only the Workspace Owner may delete it, after explicit confirmation.
-- Wallets owned by that Workspace are deleted as part of Workspace deletion, according to the agreed Workspace deletion policy.
-- Wallets personally owned by users and shared to that Workspace are not deleted; only their grants to the deleted Workspace are revoked.
-- Members' personal wallets, personal Workspaces and memberships in other Workspaces remain unaffected.
-- Historical actor UUIDs remain in retained audit records as needed.
+Only the Workspace Owner may delete it, after explicit confirmation. Apply wallet-class rules:
+- PWT: not deleted by deletion of a Workspace that does not own it.
+- PSWT: not deleted; revoke only grants targeting the deleted Workspace. The wallet and its wallet-bound transaction history remain with its personal owner.
+- SWT: deleted with its owning Workspace, including its wallet-bound transaction history, because an SWT cannot be transferred to another Workspace as part of Workspace deletion.
+
+Members' other Workspaces and memberships remain unaffected. Historical actor UUIDs remain in retained audit records as needed.
 
 ### Transferring wallet ownership
 
-Wallet ownership transfer is a dedicated audited operation:
-- require current owner authorization;
-- record the new owner;
+Personal-wallet ownership transfer is a dedicated audited operation:
+- require current Wallet Owner authorization;
+- record the new individual owner and the new personal/owning Workspace context atomically;
 - revoke all existing sharing grants;
-- clear old group memberships;
+- clear old personal group memberships;
 - preserve Security Group UUIDs and rename generated groups for the new owner;
 - new owner configures fresh sharing grants.
 
-No recipient acceptance step is required for the forced transfer used during account deletion; the recipient is notified but cannot leave the wallet ownerless by refusing.
+This transfer workflow applies to PWT/PSWT. SWT remains owned by its Workspace and is not transferred through the personal Wallet Owner workflow.
+
+No recipient acceptance step is required for the forced personal-wallet transfer used during account deletion; the recipient is notified but cannot leave the wallet ownerless by refusing.
 
 ### Deleting a user account
 
@@ -203,7 +195,7 @@ Audit append-only events for:
 - transaction create/edit/void/correction;
 - privileged access and sensitive exports.
 
-Lifecycle operations that affect multiple entities must be transactional or use a recoverable state machine with idempotent steps. Never leave a retained wallet without an owner. Never silently accept a pending operation after access revocation.
+Lifecycle operations that affect multiple entities must be transactional or use a recoverable state machine with idempotent steps. Never leave a retained personal wallet without an individual owner or an SWT without an owning Workspace. Never silently accept a pending operation after access revocation.
 
 ## 10. Decisions still requiring detailed design
 
