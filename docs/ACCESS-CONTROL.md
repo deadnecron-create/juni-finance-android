@@ -1,66 +1,86 @@
 # Juni Finance — Access Control
 
-**Status:** Draft v0.1
+**Status:** Draft v0.2 — aligned with Domain Architecture 2026-12-30
 
-## 1. Identity and authorization boundaries
+## 1. Security boundaries
+Server authorization is authoritative for API, sync, reports and exports. Actor identity comes from the authenticated session. Client-supplied owner, actor, Workspace and permission IDs are not trusted.
 
-Every person has an individual user account. Financial operations are attributed to the authenticated user who performed them. Shared accounting does not mean shared credentials.
+Independent concepts: Workspace membership, Workspace role, Workspace object ownership, Wallet ownership, system Security Groups, User Sharing and Workspace Sharing.
 
-A workspace is the primary collaboration boundary. Workspace membership and wallet visibility determine which financial data a user can access.
+## 2. Workspace roles and ownership
+- reader: read data available through valid wallet access paths.
+- editor: Reader plus create/edit financial operations where wallet access permits.
+- admin: Editor plus manage members, system groups and Workspace settings.
 
-Authorization is enforced by the server for every API request and synchronization operation. Client-side hiding of controls is only a usability feature.
+Exactly one mutually exclusive role per active member. Admin is not Workspace Owner and gains no automatic access to private wallets. Only Workspace Owner may delete the Workspace.
 
-## 2. Workspace roles
+An active Workspace must have at least one Admin. If the only Admin tries to leave or relinquish the role, offer appointment of another Admin, then Workspace deletion. If deletion is declined, cancel the change and retain the current Admin.
 
-| Role | Read workspace data | Create/edit financial data | Manage members and settings |
-|---|---:|---:|---:|
-| reader | Yes, subject to wallet visibility | No | No |
-| editor | Yes, subject to wallet visibility | Yes | No |
-| admin | Yes, subject to wallet visibility | Yes | Yes |
+## 3. System Security Groups
+Application-managed groups cannot be manually edited.
+- Workspace role groups: name pattern login_workspace_role; exactly one active role group per user/Workspace.
+- Wallet permission groups: name pattern login_wallet_permission; four stored permissions: balance, operations, analytics, create.
+- “Full management” is computed AND of the four base permissions, not a stored permission.
+- Group UUID is immutable, analogous to AD objectGUID; generated name is mutable. All references use UUID.
 
-Admin may manage membership, workspace configuration, categories, and wallet lifecycle. Destructive actions remain subject to audit and lifecycle restrictions.
+## 4. Wallet access paths
 
-Role permissions should be capability-based in implementation so additional roles or fine-grained permissions can be introduced without rewriting every endpoint.
+### User Sharing
+A grant to a specific user UUID. Independent of all Workspace memberships and roles. Direct grant permissions alone determine access through this path. Leaving a Workspace does not affect it. Revocation affects only this grant.
 
-## 3. Shared and private wallets
+### Workspace Sharing
+A grant to a Workspace UUID. A user must be an active member. Workspace role capabilities and the permissions delegated to the Workspace both apply to this path. Leaving the Workspace ends the user's access through this path but leaves the Workspace grant active for other members. Workspace Admin cannot create or expand a grant on another user's private wallet.
 
-- Shared wallets are visible to active workspace members, subject to their workspace role.
-- Private wallets are visible only to their owner and explicitly authorized users.
-- Private-wallet access is enforced on reads, writes, reports, exports, and sync feeds.
-- A workspace admin does not automatically gain access to private financial contents merely by being an admin; any administrative override must be explicit, justified, and audited.
-- Wallet ownership and access changes are audited.
+## 5. Multiple grants
+Each path is evaluated independently. If a user has multiple valid paths to one wallet, effective permissions are the union (OR) of permissions granted by each valid path.
 
-A `wallet_members` relation can grant explicit access to a private wallet. The exact delegated permission set must be finalized before private-wallet sharing is enabled.
+Example: User Sharing grants balance; Workspace Sharing grants operations and create to an Editor. Effective permissions are balance, operations and create. A narrow direct grant does not reduce the independent Workspace grant.
 
-## 4. Superuser
+For each path, apply its own rules before combining:
+- User path: direct user grant.
+- Workspace path: active membership AND role capability AND Workspace wallet grant.
 
-Superuser is a separate system-level privilege, not a workspace role. It exists for diagnostics, support, and controlled administrative verification.
+Never apply a role from an unrelated Workspace to another grant.
 
-Superuser access must:
-- be granted separately from workspace membership;
-- use strong authentication and preferably a separate privileged session;
-- be time-bounded or explicitly activated where practical;
-- require a reason for sensitive data access;
-- be fully audited, including target workspace/entity and action;
-- not silently impersonate an ordinary user;
-- never bypass audit recording.
+## 6. Personal permission checkbox cascade
+Four base permissions are stored: balance, operations, analytics, create. “Full management” is derived as AND of all four.
 
-A superuser's technical ability to inspect data does not make that access routine or unrestricted by policy.
+| UI action | Result |
+|---|---|
+| Enable balance | Enable balance only |
+| Disable balance | Disable balance, operations, create and full management; analytics unchanged |
+| Enable operations | Enable balance and operations |
+| Disable operations | Disable operations, create and full management; balance and analytics unchanged |
+| Enable analytics | Enable analytics only |
+| Disable analytics | Disable analytics and full management |
+| Enable create | Enable balance, operations and create |
+| Disable create | Disable create and full management |
+| Enable full management | Enable all four |
+| Disable full management | Disable all four |
 
-## 5. Membership revocation
+Do not replace this with generic independent toggles or inferred implications.
 
-Revoking a workspace member immediately blocks future API access and sync uploads for that membership. Existing historical financial records remain intact and retain the original actor UUID. The user account itself is not deleted by workspace removal.
+## 7. Revocation and offline clients
+- Grant revocation is effective immediately on the server.
+- New API requests and sync uploads without authorization are rejected.
+- Pending outbox operations are re-authorized at upload and rejected if access was revoked.
+- At next sync, clients remove revoked wallet data from accessible local storage and UI.
+- User Sharing remains valid when recipient leaves a Workspace; Workspace Sharing does not.
+- Revoking one grant does not revoke another independent grant.
 
-Pending outbox operations from a revoked membership are rejected by the server. Other workspace members' data and synchronization remain unaffected.
+## 8. Ownership transfer and deletion
+Wallet ownership transfer is a dedicated audited lifecycle operation. Revoke all existing grants, clear old group memberships, preserve group UUIDs and regenerate names for the new owner. Forced transfer during account deletion does not require recipient acceptance; notify the recipient.
 
-## 6. Audit requirements
+Account deletion:
+- personal wallets not required to survive for a Workspace are deleted, including wallets shared directly with users; direct grants end;
+- personal wallets shared to Workspaces survive and transfer to a new owner; old grants are revoked;
+- Workspace Owner deletion invokes Workspace ownership transfer: selected member becomes Owner and Admin; fallback is Admin, then Editor; Readers are not automatic fallback; if only Readers remain, offer selection and otherwise delete the Workspace;
+- retain a technical actor UUID/tombstone for historical transactions and audit, without active login or personal profile.
 
-Audit at minimum:
-- membership invitations, role changes, and revocations;
-- wallet creation, visibility changes, deletion requests, restoration, and finalization;
-- transaction create/update/void operations;
-- category and recurring-plan changes;
-- superuser activation and privileged access;
-- exports and other sensitive data access where appropriate.
+Workspace deletion is Owner-only. It deletes Workspace-owned wallets and revokes grants targeting that Workspace; personally owned wallets are not deleted.
 
-Audit records are append-only to application roles and must not contain passwords, session tokens, or other secrets.
+## 9. Audit
+Append-only events cover grants, ownership transfer, Workspace membership/role changes, Security Group creation/rename/membership, account and Workspace deletion, transaction changes, sensitive exports and privileged access. Never record passwords, tokens or secrets. Preserve technical actor UUIDs for historical references.
+
+## 10. Open implementation details
+Exact SQL/RLS predicates; permission catalogue beyond four base permissions; account-deletion state machine and retry behavior; deterministic Admin/Editor fallback tie-breakers; tombstone retention; API and sync revocation response contracts.
