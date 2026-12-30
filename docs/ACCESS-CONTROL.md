@@ -79,8 +79,23 @@ Account deletion:
 
 Workspace deletion is Owner-only. It deletes Workspace-owned wallets and revokes grants targeting that Workspace; personally owned wallets are not deleted.
 
-## 9. Audit
+## 9. Superuser
+
+Superuser is a separate system-level privilege, not a Workspace role or Wallet Owner status. It exists for diagnostics, support and controlled administrative verification.
+
+Superuser access must:
+- be granted separately from Workspace membership;
+- use strong authentication and preferably a separate privileged session;
+- be time-bounded or explicitly activated where practical;
+- require a reason for sensitive data access;
+- be fully audited, including target Workspace/entity and action;
+- not silently impersonate an ordinary user;
+- never bypass audit recording.
+
+Technical ability to inspect data does not make that access routine or unrestricted by policy.
+
+## 10. Audit
 Append-only events cover grants, ownership transfer, Workspace membership/role changes, Security Group creation/rename/membership, account and Workspace deletion, transaction changes, sensitive exports and privileged access. Never record passwords, tokens or secrets. Preserve technical actor UUIDs for historical references.
 
-## 10. Open implementation details
+## 11. Open implementation details
 Exact SQL/RLS predicates; permission catalogue beyond four base permissions; account-deletion state machine and retry behavior; deterministic Admin/Editor fallback tie-breakers; tombstone retention; API and sync revocation response contracts.
