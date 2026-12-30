@@ -58,9 +58,13 @@ Group UUID is immutable, generated names are mutable attributes, and all referen
 
 ## 4. Wallet ownership and classes
 
-A wallet is an independent financial resource. Keep `owner_workspace_id` and `owner_user_id` distinct from Workspace Owner. Workspace Admin is not automatically Wallet Owner. Wallet Owner controls delegation.
+A wallet is an independent financial resource. The owning Workspace context and the individual Wallet Owner are distinct ownership dimensions and do not apply identically to every wallet class:
+- PWT/PSWT are personally owned and have one individual Wallet Owner plus a personal/owning Workspace context.
+- SWT is owned by a Workspace, not by an individual Wallet Owner.
 
-When Wallet Ownership is transferred, `owner_user_id` and `owner_workspace_id` move together: `owner_workspace_id` is updated to the new owner's personal/owning Workspace in the same atomic audited transfer. The previous ownership context is retained in the transfer event, not as the wallet's current owner context.
+Workspace Admin is not automatically Wallet Owner. Wallet Owner controls delegation of personal wallets.
+
+When ownership of a personal wallet (PWT/PSWT) is transferred, its individual owner and owning Workspace context move together: owner_user_id and owner_workspace_id are updated in the same atomic audited transfer. The previous ownership context is retained in the transfer event, not as the wallet's current owner context. This personal-wallet transfer rule does not imply an individual owner for SWT.
 
 ### Wallet classes
 - **PWT (Personal Wallet):** personally owned and not delegated to a Workspace.
@@ -138,15 +142,17 @@ Members' other Workspaces and memberships remain unaffected. Historical actor UU
 
 ### Transferring wallet ownership
 
-Wallet ownership transfer is a dedicated audited operation:
-- require current owner authorization;
-- record the new owner;
+Personal-wallet ownership transfer is a dedicated audited operation:
+- require current Wallet Owner authorization;
+- record the new individual owner and the new personal/owning Workspace context atomically;
 - revoke all existing sharing grants;
-- clear old group memberships;
+- clear old personal group memberships;
 - preserve Security Group UUIDs and rename generated groups for the new owner;
 - new owner configures fresh sharing grants.
 
-No recipient acceptance step is required for the forced transfer used during account deletion; the recipient is notified but cannot leave the wallet ownerless by refusing.
+This transfer workflow applies to PWT/PSWT. SWT remains owned by its Workspace and is not transferred through the personal Wallet Owner workflow.
+
+No recipient acceptance step is required for the forced personal-wallet transfer used during account deletion; the recipient is notified but cannot leave the wallet ownerless by refusing.
 
 ### Deleting a user account
 
@@ -189,7 +195,7 @@ Audit append-only events for:
 - transaction create/edit/void/correction;
 - privileged access and sensitive exports.
 
-Lifecycle operations that affect multiple entities must be transactional or use a recoverable state machine with idempotent steps. Never leave a retained wallet without an owner. Never silently accept a pending operation after access revocation.
+Lifecycle operations that affect multiple entities must be transactional or use a recoverable state machine with idempotent steps. Never leave a retained personal wallet without an individual owner or an SWT without an owning Workspace. Never silently accept a pending operation after access revocation.
 
 ## 10. Decisions still requiring detailed design
 
