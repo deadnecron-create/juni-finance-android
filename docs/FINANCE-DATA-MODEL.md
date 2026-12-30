@@ -49,13 +49,14 @@ Group UUID is immutable; generated names are mutable; all references use UUID. G
 
 ### wallets
 - id UUID PK
-- owner_workspace_id UUID FK workspaces — current owning Workspace context; updated on Wallet Owner transfer to the new owner's personal/owning Workspace
-- owner_user_id UUID FK users — Wallet Owner/accountable user
+- owner_workspace_id UUID FK workspaces — current owning Workspace context; updated on personal Wallet Owner transfer to the new owner's personal/owning Workspace
+- owner_user_id UUID FK users nullable — individual Wallet Owner for personal wallets (PWT/PSWT); not applicable to SWT
+- ownership class/discriminator — exact representation remains a design decision
 - name, currency_id UUID FK currencies
 - opening_balance NUMERIC(20,4), current_balance NUMERIC(20,4)
 - status, deletion metadata, created_at, created_by, updated_at
 
-A wallet has one owner; sharing does not transfer ownership. Keep owning Workspace context, Wallet Owner and recipient Workspaces distinct. Exact constraints and reassignment semantics for transfers must be resolved before migrations.
+Personal wallets (PWT/PSWT) have exactly one individual Wallet Owner. SWT is owned by a Workspace and must not be forced to have an individual Wallet Owner. The exact ownership discriminator and cross-column constraints remain unresolved. Keep owning Workspace context, individual Wallet Owner and recipient Workspaces distinct.
 
 Wallet creation writes an opening-balance ledger entry. Before ordinary activity, a dedicated audited correction may update it atomically. After first ordinary transaction, use adjustment transactions only. Ledger and cached balance update atomically under row locking/serialization; reconciliation detects drift without rewriting history.
 
@@ -98,4 +99,4 @@ Transaction correction semantics (immutable reversal entries versus versioned ed
 - Server validates grants/membership; client Workspace IDs are not authorization.
 
 ## Migration blockers
-Resolve exact PWT/PSWT/SWT relational constraints, PSG/SSG table layout and membership cardinality, transaction correction model, deterministic Admin/Editor fallback ordering, actor tombstone retention, permission catalogue, auth/session contract, sync cursor retention and exact RLS predicates before production migrations.
+Resolve exact PWT/PSWT/SWT ownership discriminator and relational constraints, the new owner's personal Workspace identification during personal-wallet transfer, PSG/SSG table layout and membership cardinality, transaction correction model, deterministic Admin/Editor fallback ordering, actor tombstone retention, permission catalogue, auth/session contract, sync cursor retention and exact RLS predicates before production migrations.
